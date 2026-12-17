@@ -1,0 +1,156 @@
+name: Populate finalpool task directories
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: populate-finalpool
+  cancel-in-progress: false
+
+jobs:
+  populate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out finalpool branch
+        uses: actions/checkout@v4
+        with:
+          ref: finalpool
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Fetch all developer branches
+        run: git fetch origin '+refs/heads/*:refs/remotes/origin/*' --prune
+
+      - name: Copy implemented task directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          rm -rf tasks/finalpool
+          mkdir -p tasks/finalpool
+
+          tasks=(
+            "activity-logger"
+            "alert-system"
+            "analytics-dashboard"
+            "asset-optimizer"
+            "backup-utility"
+            "blog-engine"
+            "booking-system"
+            "cache-optimizer"
+            "calendar-sync"
+            "canvas-automation"
+            "canvas-grade-automation"
+            "certificate-manager"
+            "chat-bot"
+            "cms-builder"
+            "contact-manager"
+            "content-manager"
+            "content-scheduler"
+            "coupon-manager"
+            "crm-system"
+            "customer-feedback-processor"
+            "data-analytics"
+            "data-validator"
+            "deal-manager"
+            "deployment-tool"
+            "discount-calculator"
+            "email-campaign"
+            "email-classification-system"
+            "error-tracker"
+            "expense-tracker"
+            "feedback-collector"
+            "file-manager"
+            "follow-up-reminder"
+            "form-builder"
+            "health-monitor"
+            "help-desk"
+            "image-processor"
+            "inventory-management"
+            "invoice-generator"
+            "load-balancer"
+            "log-analyzer"
+            "loyalty-program"
+            "media-organizer"
+            "monitoring-agent"
+            "network-analyzer"
+            "order-processor"
+            "payment-processor"
+            "pdf-report-generator"
+            "permission-manager"
+            "personalization-service"
+            "price-tracker"
+            "product-catalog"
+            "qr-generator"
+            "reminder-service"
+            "robots-handler"
+            "sales-pipeline"
+            "scheduler"
+            "search-engine"
+            "security-scanner"
+            "sentiment-analyzer"
+            "shipment-tracker"
+            "social-connector"
+            "social-publisher"
+            "status-checker"
+            "storage-manager"
+            "streaming-service"
+            "subtitle-generator"
+            "survey-builder"
+            "sync-service"
+            "tag-manager"
+            "task-scheduler"
+            "template-engine"
+            "territory-manager"
+            "translation-api"
+            "video-trimmer"
+            "voice-processor"
+            "web-crawler"
+          )
+
+          for task in "${tasks[@]}"; do
+            echo "::group::Copy $task"
+            matched_branch=""
+            matched_srcdir=""
+            for branch in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin | grep -v '^origin/HEAD$'); do
+              relpath="$(git ls-tree -r --name-only "$branch" | grep -E "^tasks/[^/]+/${task}/docs/task\.md$" | head -n 1 || true)"
+              if [ -n "$relpath" ]; then
+                srcdir="$(dirname "$(dirname "$relpath")")"
+                echo "Found $task in $branch:$srcdir"
+                mkdir -p "tasks/finalpool/$task"
+                git archive "$branch" "$srcdir" | tar -x -C "tasks/finalpool/$task" --strip-components=3
+                matched_branch="$branch"
+                matched_srcdir="$srcdir"
+                break
+              fi
+            done
+
+            if [ -z "$matched_branch" ]; then
+              echo "::error::Source directory for $task was not found"
+              exit 1
+            fi
+
+            test -f "tasks/finalpool/$task/docs/task.md"
+            test -f "tasks/finalpool/$task/evaluation/main.py"
+            echo "Copied $task from $matched_branch:$matched_srcdir"
+            echo "::endgroup::"
+          done
+
+          echo "Copied ${#tasks[@]} tasks"
+
+      - name: Commit and push finalpool contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add tasks/finalpool
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Add implemented tasks to tasks/finalpool"
+            git push origin HEAD:finalpool
+          fi
